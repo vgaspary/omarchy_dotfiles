@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Name=Gmail (Google Chrome)
+Comment=Open mailto: links in Gmail using Google Chrome
+Exec=/home/vanand/.local/bin/gmail-mailto %u
+Icon=google-chrome
+Type=Application
+Terminal=false
+NoDisplay=true
+MimeType=x-scheme-handler/mailto;

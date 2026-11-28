@@ -2,7 +2,7 @@
 set -euo pipefail
 
 DOTFILES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-STOW_PACKAGES=(hypr omarchy terminals git fontconfig chrome)
+STOW_PACKAGES=(hypr omarchy terminals git fontconfig chrome starship)
 
 # ---------------------------------------------------------------------------
 # 1. Install extra packages & set defaults (before dropping foot / chromium)
@@ -158,6 +158,10 @@ done
 
 echo "==> Stowing packages: ${STOW_PACKAGES[*]}"
 stow --dir="$DOTFILES_DIR" --target="$HOME" --no-folding "${STOW_PACKAGES[@]}"
+
+echo "==> Registering Gmail (Google Chrome) as default mailto: handler..."
+update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
+xdg-mime default gmail-mailto.desktop x-scheme-handler/mailto
 
 echo "==> Done! Reload Hyprland or restart shell if needed:"
 echo "    hyprctl reload && omarchy restart shell"

@@ -11,7 +11,8 @@ Each top-level directory is a Stow package mirroring `$HOME`:
 - `terminals/` — Alacritty, Foot, Ghostty, and Kitty configs
 - `git/` — `~/.config/git/config`
 - `fontconfig/` — `~/.config/fontconfig/conf.d/60-armenian.conf` (Armenian glyph fallback to Noto)
-- `chrome/` — `~/.config/fontconfig/chrome-fonts.conf`, `~/.local/bin/google-chrome-stable` wrapper, and `~/.local/share/applications/google-chrome.desktop` override
+- `chrome/` — `~/.config/fontconfig/chrome-fonts.conf`, `~/.local/bin/{google-chrome-stable,gmail-mailto}` wrappers, and `~/.local/share/applications/{google-chrome,gmail-mailto}.desktop`
+- `starship/` — `~/.config/starship.toml` (prompt config with minimal Jujutsu state glyph)
 - `bootstrap.sh` — installs packages/themes, sets font, removes unwanted apps, and stows all packages
 
 ## Setup on a fresh Omarchy machine

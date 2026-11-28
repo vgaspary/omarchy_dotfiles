@@ -113,3 +113,7 @@ o.bind("CTRL + ALT + S", "Screenshot (region)", "omarchy-capture-screenshot regi
 
 -- Lock system with CTRL + ESCAPE (since SUPER + CTRL + L is used for swapping windows).
 o.bind("CTRL + ESCAPE", "Lock system", "omarchy-system-lock")
+
+-- Swap SUPER + F (maximize: keeps top bar & browser tabs) with SUPER + ALT + F (true full screen).
+o.rebind("SUPER + F", "Maximize window", hl.dsp.window.fullscreen({ mode = "maximized" }))
+o.rebind("SUPER + ALT + F", "Full screen", hl.dsp.window.fullscreen({ mode = "fullscreen" }))
