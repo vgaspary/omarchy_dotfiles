@@ -26,14 +26,19 @@
 -- o.bind("SUPER + H", nil, "voxtype record toggle")
 -- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
 
--- Switch workspaces with ALT + 1..9, 0; disable SUPER + 1..9, 0 and SUPER + SHIFT + 1..9, 0.
+-- Switch workspaces with ALT + 1..4; disable SUPER + 1..9, 0, SUPER + SHIFT + 1..9, 0, and SUPER + SHIFT + ALT + 5..9, 0.
+local max_workspaces = 4
 local move_to_slot = {}
 for workspace = 1, 10 do
   local key = "code:" .. tostring(workspace + 9)
   hl.unbind("SUPER + " .. key)
   hl.unbind("SUPER + SHIFT + " .. key)
-  o.bind("ALT + " .. key, "Switch to workspace " .. workspace, o.workspaces.focus(workspace))
-  move_to_slot[workspace] = o.workspaces.move_window(workspace)
+  if workspace <= max_workspaces then
+    o.bind("ALT + " .. key, "Switch to workspace " .. workspace, o.workspaces.focus(workspace))
+    move_to_slot[workspace] = o.workspaces.move_window(workspace)
+  else
+    hl.unbind("SUPER + SHIFT + ALT + " .. key)
+  end
 end
 
 -- Focus windows with SUPER + H/J/K/L instead of SUPER + arrow keys.
@@ -68,7 +73,7 @@ local function move_window_adjacent_workspace(delta)
     local slots = o.workspaces.slots or 10
     local slot = ((workspace.id - 1) % slots) + 1
     local target = slot + delta
-    if target >= 1 and target <= slots then
+    if target >= 1 and target <= max_workspaces then
       move_to_slot[target]()
     end
   end
