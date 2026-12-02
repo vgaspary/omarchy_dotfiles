@@ -1,30 +1,20 @@
--- Keep only your personal keybinding overrides here. Add new bindings with
--- o.bind or replace defaults with o.rebind.
+local function is_regular(ws)
+  return ws ~= nil and not ws.special and ws.id > 0
+end
 
--- See current bindings and descriptions:
---   omarchy menu keybindings --print
+local function block_of(id, slots)
+  return (id - 1) // slots
+end
 
--- To disable every Omarchy default binding, set this in
--- ~/.config/hypr/hyprland.lua before require("default.hypr.omarchy"), then add
--- only the bindings you want below:
---   omarchy_default_bindings = false
+local function slot_of(id, slots)
+  return ((id - 1) % slots) + 1
+end
 
--- To disable all preinstalled app/webapp bindings, set:
---   omarchy_preinstalled_bindings = false
-
--- Add a new binding.
--- o.bind("SUPER + SHIFT + R", "SSH", "alacritty -e ssh your-server")
-
--- Change an existing binding. o.rebind takes the same arguments as o.bind.
--- This example replaces the default file manager with Flea.
--- o.rebind("SUPER + SHIFT + F", "File manager", { launch = "flea" })
-
--- Disable a default binding without replacing it.
--- hl.unbind("SUPER + SHIFT + B")
-
--- Logitech MX Keys examples:
--- o.bind("SUPER + H", nil, "voxtype record toggle")
--- o.bind("SUPER + PERIOD", nil, { panel = "omarchy.emojis" })
+local function unbind_all(chords)
+  for _, chord in ipairs(chords) do
+    hl.unbind(chord)
+  end
+end
 
 -- Switch workspaces with ALT + 1..4; disable SUPER + 1..9, 0, SUPER + SHIFT + 1..9, 0, and SUPER + SHIFT + ALT + 5..9, 0.
 local max_workspaces = 4
@@ -43,10 +33,7 @@ end
 
 -- Focus windows with SUPER + H/J/K/L instead of SUPER + arrow keys.
 -- Replaces: SUPER+J (Toggle window split), SUPER+K (Keybindings), SUPER+L (Cycle workspace layout).
-hl.unbind("SUPER + LEFT")
-hl.unbind("SUPER + RIGHT")
-hl.unbind("SUPER + UP")
-hl.unbind("SUPER + DOWN")
+unbind_all({ "SUPER + LEFT", "SUPER + RIGHT", "SUPER + UP", "SUPER + DOWN" })
 o.bind("SUPER + H", "Focus on left window", hl.dsp.focus({ direction = "l" }))
 o.rebind("SUPER + J", "Focus on below window", hl.dsp.focus({ direction = "d" }))
 o.rebind("SUPER + K", "Focus on above window", hl.dsp.focus({ direction = "u" }))
@@ -54,10 +41,7 @@ o.rebind("SUPER + L", "Focus on right window", hl.dsp.focus({ direction = "r" })
 
 -- Swap windows in the grid with SUPER + CTRL + H/J/K/L instead of SUPER + SHIFT + arrow keys.
 -- Replaces: SUPER+CTRL+H (Hardware menu), SUPER+CTRL+K (Herdr keybindings), SUPER+CTRL+L (Lock system).
-hl.unbind("SUPER + SHIFT + LEFT")
-hl.unbind("SUPER + SHIFT + RIGHT")
-hl.unbind("SUPER + SHIFT + UP")
-hl.unbind("SUPER + SHIFT + DOWN")
+unbind_all({ "SUPER + SHIFT + LEFT", "SUPER + SHIFT + RIGHT", "SUPER + SHIFT + UP", "SUPER + SHIFT + DOWN" })
 o.rebind("SUPER + CTRL + H", "Swap window to the left", hl.dsp.window.swap({ direction = "l" }))
 o.bind("SUPER + CTRL + J", "Swap window down", hl.dsp.window.swap({ direction = "d" }))
 o.rebind("SUPER + CTRL + K", "Swap window up", hl.dsp.window.swap({ direction = "u" }))
@@ -67,12 +51,11 @@ o.rebind("SUPER + CTRL + L", "Swap window to the right", hl.dsp.window.swap({ di
 local function move_window_adjacent_workspace(delta)
   return function()
     local workspace = hl.get_active_workspace()
-    if not workspace or workspace.special or workspace.id < 1 then
+    if not is_regular(workspace) then
       return
     end
     local slots = o.workspaces.slots or 10
-    local slot = ((workspace.id - 1) % slots) + 1
-    local target = slot + delta
+    local target = slot_of(workspace.id, slots) + delta
     if target >= 1 and target <= max_workspaces then
       move_to_slot[target]()
     end
@@ -94,14 +77,12 @@ local function compact_workspaces()
   local overflow = {}
   local occupied = {}
   for _, ws in ipairs(hl.get_workspaces()) do
-    if ws and not ws.special and ws.id > 0 then
-      local block = (ws.id - 1) // slots
-      local slot = ((ws.id - 1) % slots) + 1
-      if (ws.windows or 0) > 0 then
-        occupied[ws.id] = true
-        if slot > max_workspaces then
-          overflow[#overflow + 1] = { id = ws.id, block = block, slot = slot }
-        end
+    if is_regular(ws) and (ws.windows or 0) > 0 then
+      local block = block_of(ws.id, slots)
+      local slot = slot_of(ws.id, slots)
+      occupied[ws.id] = true
+      if slot > max_workspaces then
+        overflow[#overflow + 1] = { id = ws.id, block = block, slot = slot }
       end
     end
   end
@@ -110,7 +91,7 @@ local function compact_workspaces()
 
   local active_ids = {}
   for _, mon in ipairs(hl.get_monitors()) do
-    if mon.active_workspace and not mon.active_workspace.special and mon.active_workspace.id > 0 then
+    if is_regular(mon.active_workspace) then
       active_ids[mon.name] = mon.active_workspace.id
     end
   end
@@ -126,43 +107,30 @@ local function compact_workspaces()
       end
     end
 
-    if target then
-      if not hl.get_workspace(target) then
-        hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(item.id), id = target }))
-      else
-        for _, win in ipairs(hl.get_workspace_windows(tostring(item.id))) do
-          hl.dispatch(hl.dsp.window.move({
-            workspace = tostring(target),
-            follow = false,
-            window = "address:" .. win.address,
-          }))
-        end
-      end
-      occupied[item.id] = nil
-      occupied[target] = true
-      remapped[item.id] = target
+    local dest = target or (base + max_workspaces)
+    if target and not hl.get_workspace(dest) then
+      hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(item.id), id = dest }))
     else
-      local fallback = base + max_workspaces
       for _, win in ipairs(hl.get_workspace_windows(tostring(item.id))) do
         hl.dispatch(hl.dsp.window.move({
-          workspace = tostring(fallback),
+          workspace = tostring(dest),
           follow = false,
           window = "address:" .. win.address,
         }))
       end
-      occupied[item.id] = nil
-      remapped[item.id] = fallback
     end
+    occupied[item.id] = nil
+    occupied[dest] = true
+    remapped[item.id] = dest
   end
 
   for _, mon in ipairs(hl.get_monitors()) do
     local prev = active_ids[mon.name]
     local target = prev and remapped[prev] or nil
-    if not target and mon.active_workspace and not mon.active_workspace.special and mon.active_workspace.id > 0 then
+    if not target and is_regular(mon.active_workspace) then
       local ws_id = mon.active_workspace.id
-      local slot = ((ws_id - 1) % slots) + 1
-      if slot > max_workspaces then
-        target = ((ws_id - 1) // slots) * slots + 1
+      if slot_of(ws_id, slots) > max_workspaces then
+        target = block_of(ws_id, slots) * slots + 1
       end
     end
     if target then
@@ -188,7 +156,6 @@ hl.on("config.reloaded", schedule_compact_workspaces)
 
 -- Open the Omarchy launcher with ALT + SPACE instead of SUPER + SPACE.
 -- Replaces: ALT+SPACE (Toggle dictation).
-hl.unbind("SUPER + SPACE")
 if o.dictation_installed and o.dictation_installed() then
   o.rebind("ALT + SPACE", "Omarchy menu", { menu = "root" })
 else
@@ -197,21 +164,23 @@ end
 
 -- Open Apps with SUPER + SPACE instead of SUPER + ALT + SPACE.
 hl.unbind("SUPER + ALT + SPACE")
-o.bind("SUPER + SPACE", "Apps", "omarchy-shell omarchy.dock apps")
+o.rebind("SUPER + SPACE", "Apps", "omarchy-shell omarchy.dock apps")
 
 -- Remove default app, agent, activity, and screenshot launcher bindings
 -- (preinstalled app/webapp bindings are disabled via omarchy_preinstalled_bindings = false in hyprland.lua).
-hl.unbind("SUPER + RETURN")
-hl.unbind("SUPER + SHIFT + RETURN")
-hl.unbind("SUPER + SHIFT + F")
-hl.unbind("SUPER + ALT + SHIFT + F")
-hl.unbind("SUPER + SHIFT + B")
-hl.unbind("SUPER + SHIFT + ALT + B")
-hl.unbind("SUPER + SHIFT + N")
-hl.unbind("SUPER + SHIFT + CTRL + A")
-hl.unbind("SUPER + SHIFT + T")
-hl.unbind("PRINT")
-hl.unbind("SUPER + CTRL + ALT + C")
+unbind_all({
+  "SUPER + RETURN",
+  "SUPER + SHIFT + RETURN",
+  "SUPER + SHIFT + F",
+  "SUPER + ALT + SHIFT + F",
+  "SUPER + SHIFT + B",
+  "SUPER + SHIFT + ALT + B",
+  "SUPER + SHIFT + N",
+  "SUPER + SHIFT + CTRL + A",
+  "SUPER + SHIFT + T",
+  "PRINT",
+  "SUPER + CTRL + ALT + C",
+})
 
 -- Launcher mappings (CTRL + ALT + <letter>).
 o.bind("CTRL + ALT + T", "Terminal", { launch = 'xdg-terminal-exec --dir="$HOME"' })

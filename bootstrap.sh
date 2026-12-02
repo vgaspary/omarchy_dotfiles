@@ -14,10 +14,8 @@ ADD_PKGS=(
   ttf-iosevkaterm-nerd
 )
 
-if (( ${#ADD_PKGS[@]} > 0 )); then
-  echo "==> Ensuring packages are installed..."
-  omarchy pkg add "${ADD_PKGS[@]}"
-fi
+echo "==> Ensuring packages are installed..."
+omarchy pkg add "${ADD_PKGS[@]}"
 
 echo "==> Setting default terminal and browser..."
 omarchy default terminal ghostty
@@ -60,7 +58,6 @@ REMOVE_PKGS=(
   # Remote & dictation (keeping localsend)
   moonlight-qt
   gliff
-  superwhisper-bin
 
   # Preinstalled browser & terminal (replaced by google-chrome & ghostty)
   chromium
@@ -102,10 +99,8 @@ REMOVE_PKGS=(
   noto-fonts-cjk
 )
 
-if (( ${#REMOVE_PKGS[@]} > 0 )); then
-  echo "==> Removing unwanted packages..."
-  omarchy pkg drop "${REMOVE_PKGS[@]}"
-fi
+echo "==> Removing unwanted packages..."
+omarchy pkg drop "${REMOVE_PKGS[@]}"
 
 if command -v mise &>/dev/null && mise ls --installed gh &>/dev/null; then
   echo "==> Removing gh from mise..."
@@ -118,7 +113,6 @@ rm -f "$HOME/.local/share/dbus-1/services/org.fcitx.Fcitx5.service"
 if [[ -f "$HOME/.config/mimeapps.list" ]]; then
   sed -i '/=HEY\.desktop$/d; /=superwhisper-url\.desktop$/d' "$HOME/.config/mimeapps.list"
 fi
-update-desktop-database "$HOME/.local/share/applications" &>/dev/null || true
 
 # ---------------------------------------------------------------------------
 # 3. Install custom Omarchy themes (skip if already installed)
