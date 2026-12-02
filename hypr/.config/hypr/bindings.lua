@@ -82,6 +82,110 @@ end
 o.bind("SUPER + SHIFT + H", "Move window to left workspace", move_window_adjacent_workspace(-1))
 o.bind("SUPER + SHIFT + L", "Move window to right workspace", move_window_adjacent_workspace(1))
 
+-- Keep workspaces within 1..max_workspaces after monitor plug/unplug reconciliation.
+-- Omarchy's monitor-workspaces.lua appends unplugged-monitor workspaces after the
+-- highest occupied slot (e.g. pushing 1..3 to 5..7 if slot 4 is occupied); compact
+-- any overflow slots back into free slots 1..4 (or fold into slot 4 if all 4 are full).
+local function compact_workspaces()
+  local slots = o.workspaces.slots or 10
+  local focused_window = hl.get_active_window()
+  local active_monitor = hl.get_active_monitor()
+
+  local overflow = {}
+  local occupied = {}
+  for _, ws in ipairs(hl.get_workspaces()) do
+    if ws and not ws.special and ws.id > 0 then
+      local block = (ws.id - 1) // slots
+      local slot = ((ws.id - 1) % slots) + 1
+      if (ws.windows or 0) > 0 then
+        occupied[ws.id] = true
+        if slot > max_workspaces then
+          overflow[#overflow + 1] = { id = ws.id, block = block, slot = slot }
+        end
+      end
+    end
+  end
+
+  table.sort(overflow, function(a, b) return a.id < b.id end)
+
+  local active_ids = {}
+  for _, mon in ipairs(hl.get_monitors()) do
+    if mon.active_workspace and not mon.active_workspace.special and mon.active_workspace.id > 0 then
+      active_ids[mon.name] = mon.active_workspace.id
+    end
+  end
+
+  local remapped = {}
+  for _, item in ipairs(overflow) do
+    local base = item.block * slots
+    local target = nil
+    for s = 1, max_workspaces do
+      if not occupied[base + s] then
+        target = base + s
+        break
+      end
+    end
+
+    if target then
+      if not hl.get_workspace(target) then
+        hl.dispatch(hl.dsp.workspace.change_id({ workspace = tostring(item.id), id = target }))
+      else
+        for _, win in ipairs(hl.get_workspace_windows(tostring(item.id))) do
+          hl.dispatch(hl.dsp.window.move({
+            workspace = tostring(target),
+            follow = false,
+            window = "address:" .. win.address,
+          }))
+        end
+      end
+      occupied[item.id] = nil
+      occupied[target] = true
+      remapped[item.id] = target
+    else
+      local fallback = base + max_workspaces
+      for _, win in ipairs(hl.get_workspace_windows(tostring(item.id))) do
+        hl.dispatch(hl.dsp.window.move({
+          workspace = tostring(fallback),
+          follow = false,
+          window = "address:" .. win.address,
+        }))
+      end
+      occupied[item.id] = nil
+      remapped[item.id] = fallback
+    end
+  end
+
+  for _, mon in ipairs(hl.get_monitors()) do
+    local prev = active_ids[mon.name]
+    local target = prev and remapped[prev] or nil
+    if not target and mon.active_workspace and not mon.active_workspace.special and mon.active_workspace.id > 0 then
+      local ws_id = mon.active_workspace.id
+      local slot = ((ws_id - 1) % slots) + 1
+      if slot > max_workspaces then
+        target = ((ws_id - 1) // slots) * slots + 1
+      end
+    end
+    if target then
+      hl.dispatch(hl.dsp.focus({ monitor = mon.name }))
+      hl.dispatch(hl.dsp.focus({ workspace = tostring(target) }))
+    end
+  end
+
+  if focused_window and hl.get_window("address:" .. focused_window.address) then
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. focused_window.address }))
+  elseif active_monitor and hl.get_monitor(active_monitor.name) then
+    hl.dispatch(hl.dsp.focus({ monitor = active_monitor.name }))
+  end
+end
+
+local function schedule_compact_workspaces()
+  hl.timer(compact_workspaces, { type = "oneshot", timeout = 150 })
+end
+
+hl.on("monitor.removed", schedule_compact_workspaces)
+hl.on("monitor.added", schedule_compact_workspaces)
+hl.on("config.reloaded", schedule_compact_workspaces)
+
 -- Open the Omarchy launcher with ALT + SPACE instead of SUPER + SPACE.
 -- Replaces: ALT+SPACE (Toggle dictation).
 hl.unbind("SUPER + SPACE")
